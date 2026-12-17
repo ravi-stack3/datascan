@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DataScan — Anomaly Detection Agent</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  /* ── Tokens ─────────────────────────────────────────────── */
+  :root {
+    --bg:        #0b0f1a;
+    --surface:   #111827;
+    --surface2:  #1a2235;
+    --surface3:  #1f2d42;
+    --border:    #2a3a52;
+    --accent:    #3b82f6;
+    --accent2:   #06b6d4;
+    --success:   #10b981;
+    --warning:   #f59e0b;
+    --danger:    #ef4444;
+    --text:      #e2e8f0;
+    --muted:     #64748b;
+    --muted2:    #94a3b8;
+    --font-mono: 'Courier New', monospace;
+    --radius:    10px;
+    --radius-lg: 16px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* ── Layout ─────────────────────────────────────────────── */
+  .app { display: flex; flex-direction: column; min-height: 100vh; }
+
+  /* ── Header ─────────────────────────────────────────────── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky; top: 0; z-index: 100;
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 18px; font-weight: 700; letter-spacing: -0.3px;
+  }
+
+  .logo-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+
+  .logo span { color: var(--muted2); font-weight: 400; font-size: 13px; margin-left: 2px; }
+
+  .header-badge {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 4px 12px;
+    font-size: 12px;
+    color: var(--muted2);
+    display: flex; align-items: center; gap: 6px;
+  }
+
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--success);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.4; }
+  }
+
+  /* ── Main ───────────────────────────────────────────────── */
+  main {
+    flex: 1;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 32px 24px;
+    width: 100%;
+  }
+
+  /* ── Section title ───────────────────────────────────────── */
+  .section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  /* ── Cards ───────────────────────────────────────────────── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+
+  .card-title {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 6px;
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .card-sub {
+    color: var(--muted2);
+    font-size: 13px;
+    margin-bottom: 20px;
+  }
+
+  /* ── Upload zone ─────────────────────────────────────────── */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius-lg);
+    padding: 48px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface2);
+    position: relative;
+  }
+
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(59,130,246,0.06);
+  }
+
+  .upload-zone input {
+    position: absolute; inset: 0;
+    opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+
+  .upload-icon {
+    font-size: 40px; margin-bottom: 12px;
+    filter: drop-shadow(0 0 12px rgba(59,130,246,0.4));
+  }
+
+  .upload-zone h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+  .upload-zone p  { color: var(--muted2); font-size: 13px; }
+
+  .file-types {
+    display: flex; gap: 8px; justify-content: center; margin-top: 14px;
+    flex-wrap: wrap;
+  }
+
+  .file-tag {
+    background: var(--surface3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--muted2);
+  }
+
+  /* ── Config row ──────────────────────────────────────────── */
+  .config-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted2);
+    margin-bottom: 6px;
+    letter-spacing: 0.3px;
+  }
+
+  .field input, .field select, .field textarea {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .field input:focus, .field select:focus, .field textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+  }
+
+  .field textarea { resize: vertical; min-height: 72px; }
+
+  .field select option { background: var(--surface2); }
+
+  /* ── Buttons ─────────────────────────────────────────────── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 11px 22px;
+    border-radius: var(--radius);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: all 0.15s;
+    font-family: inherit;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #2563eb);
+    color: white;
+    box-shadow: 0 4px 14px rgba(59,130,246,0.3);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(59,130,246,0.4);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.45; cursor: not-allowed; transform: none;
+  }
+
+  .btn-outline {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted2);
+  }
+
+  .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+
+  .btn-danger {
+    background: rgba(239,68,68,0.12);
+    border: 1px solid rgba(239,68,68,0.3);
+    color: var(--danger);
+  }
+
+  /* ── API key row ─────────────────────────────────────────── */
+  .api-row { display: flex; gap: 10px; align-items: flex-end; }
+  .api-row .field { flex: 1; margin: 0; }
+
+  .key-toggle {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    color: var(--muted2);
+    cursor: pointer;
+    font-size: 13px;
+    white-space: nowrap;
+    font-family: inherit;
+    transition: border-color 0.2s;
+  }
+
+  .key-toggle:hover { border-color: var(--accent); color: var(--text); }
+
+  /* ── Stats row ───────────────────────────────────────────── */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 18px;
+    text-align: center;
+  }
+
+  .stat-value {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+  }
+
+  .stat-card.danger  .stat-value { color: var(--danger); }
+  .stat-card.warning .stat-value { color: var(--warning); }
+  .stat-card.success .stat-value { color: var(--success); }
+  .stat-card.info    .stat-value { color: var(--accent); }
+
+  /* ── Progress ────────────────────────────────────────────── */
+  .progress-wrap { margin: 20px 0; }
+
+  .progress-bar-bg {
+    background: var(--surface2);
+    border-radius: 20px;
+    height: 6px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 20px;
+    transition: width 0.4s ease;
+    width: 0%;
+  }
+
+  .progress-log {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted2);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    max-height: 120px;
+    overflow-y: auto;
+    line-height: 1.8;
+  }
+
+  .log-line { display: block; }
+  .log-line.success { color: var(--success); }
+  .log-line.warn    { color: var(--warning); }
+  .log-line.error   { color: var(--danger); }
+  .log-line.info    { color: var(--accent2); }
+
+  /* ── Summary box ─────────────────────────────────────────── */
+  .summary-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    font-size: 13px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    color: var(--muted2);
+    margin-bottom: 20px;
+  }
+
+  .summary-box.loaded { color: var(--text); border-left-color: var(--success); }
+
+  /* ── Table ───────────────────────────────────────────────── */
+  .table-wrap {
+    overflow-x: auto;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  thead th {
+    background: var(--surface3);
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted2);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  tbody tr { border-bottom: 1px solid rgba(42,58,82,0.5); }
+  tbody tr:last-child { border-bottom: none; }
+
+  tbody tr:hover { background: rgba(59,130,246,0.04); }
+
+  tbody td {
+    padding: 9px 14px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    white-space: nowrap;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .anomaly-row { background: rgba(239,68,68,0.06) !important; }
+  .anomaly-row td:first-child { border-left: 3px solid var(--danger); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 10px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+  }
+
+  .badge-danger  { background: rgba(239,68,68,0.15);  color: var(--danger);  border: 1px solid rgba(239,68,68,0.3);  }
+  .badge-success { background: rgba(16,185,129,0.15); color: var(--success); border: 1px solid rgba(16,185,129,0.3); }
+
+  /* ── Severity bar ────────────────────────────────────────── */
+  .severity-bar {
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .sev-track {
+    flex: 1; height: 4px;
+    background: var(--surface3);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .sev-fill {
+    height: 100%;
+    border-radius: 4px;
+  }
+
+  /* ── Tab bar ─────────────────────────────────────────────── */
+  .tabs {
+    display: flex; gap: 4px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+
+  .tab {
+    padding: 10px 18px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+    background: none; border-top: none; border-left: none; border-right: none;
+    font-family: inherit;
+  }
+
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* ── Empty state ─────────────────────────────────────────── */
+  .empty {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--muted);
+  }
+
+  .empty-icon { font-size: 36px; margin-bottom: 12px; opacity: 0.5; }
+  .empty h3   { font-size: 15px; color: var(--muted2); margin-bottom: 6px; }
+  .empty p    { font-size: 13px; }
+
+  /* ── Alert ───────────────────────────────────────────────── */
+  .alert {
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    margin-bottom: 16px;
+    display: flex; align-items: flex-start; gap: 10px;
+  }
+
+  .alert-warning {
+    background: rgba(245,158,11,0.1);
+    border: 1px solid rgba(245,158,11,0.3);
+    color: #fbbf24;
+  }
+
+  .alert-info {
+    background: rgba(59,130,246,0.1);
+    border: 1px solid rgba(59,130,246,0.25);
+    color: #93c5fd;
+  }
+
+  /* ── Actions row ─────────────────────────────────────────── */
+  .actions-row {
+    display: flex; gap: 10px; flex-wrap: wrap;
+    margin-top: 20px;
+  }
+
+  /* ── Scrollbar ───────────────────────────────────────────── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface2); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+  /* ── Spinner ─────────────────────────────────────────────── */
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid rgba(255,255,255,0.2);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: inline-block;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Responsive ──────────────────────────────────────────── */
+  @media (max-width: 700px) {
+    .stats-row    { grid-template-columns: repeat(2, 1fr); }
+    .config-row   { grid-template-columns: 1fr; }
+    header        { padding: 0 16px; }
+    main          { padding: 20px 16px; }
+  }
+
+  /* ── Section spacing ─────────────────────────────────────── */
+  .section { margin-bottom: 28px; }
+
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 24px 0;
+  }
+
+  .col-reason {
+    max-width: 280px;
+    font-family: inherit;
+    font-size: 11px;
+    color: var(--warning);
+  }
+
+  .preview-info {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 14px;
+    font-size: 12px;
+    color: var(--muted2);
+  }
+
+  .preview-info strong { color: var(--text); }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ═══ HEADER ════════════════════════════════════════════════ -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">📊</div>
+    DataScan
+    <span>Anomaly Detection Agent</span>
+  </div>
+  <div class="header-badge">
+    <div class="status-dot"></div>
+    Agent Ready
+  </div>
+</header>
+
+<!-- ═══ MAIN ══════════════════════════════════════════════════ -->
+<main>
+
+  <!-- Step 1: Upload -->
+  <div class="section">
+    <div class="section-title">Step 1 — Upload your Excel file</div>
+    <div class="card">
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" />
+        <div class="upload-icon">📂</div>
+        <h3>Drop your file here or click to browse</h3>
+        <p>The agent will read your data and scan every numeric column for anomalies</p>
+        <div class="file-types">
+          <span class="file-tag">.xlsx</span>
+          <span class="file-tag">.xls</span>
+          <span class="file-tag">.csv</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Configure -->
+  <div class="section">
+    <div class="section-title">Step 2 — Configure the agent</div>
+    <div class="card">
+      <div class="config-row">
+        <div class="field">
+          <label>Data Context (optional)</label>
+          <textarea id="contextInput" placeholder="e.g. Monthly sales data by region and product category. Used to generate a relevant business summary."></textarea>
+        </div>
+        <div class="field">
+          <label>Detection Sensitivity</label>
+          <select id="thresholdSelect">
+            <option value="2.0">High — catch mild anomalies (Z-score 2.0)</option>
+            <option value="2.5">Medium-High — (Z-score 2.5)</option>
+            <option value="3.0" selected>Medium — balanced, recommended (Z-score 3.0)</option>
+            <option value="3.5">Low — only extreme outliers (Z-score 3.5)</option>
+          </select>
+          <div style="margin-top:10px;">
+            <label>Detection Method</label>
+            <select id="methodSelect" style="margin-top:6px;">
+              <option value="both" selected>Z-score + IQR (most thorough)</option>
+              <option value="zscore">Z-score only</option>
+              <option value="iqr">IQR only</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI Summary section -->
+      <hr class="divider" />
+      <div class="card-title">🤖 AI Business Summary <span style="font-size:11px;font-weight:400;color:var(--muted);margin-left:6px;">(optional)</span></div>
+      <div class="card-sub">Connect a free Groq API key to get plain-English business insights for each anomaly batch.</div>
+
+      <div class="alert alert-info">
+        ℹ️ Get a free API key at <strong>console.groq.com</strong> — no credit card needed, takes 2 minutes.
+      </div>
+
+      <div class="api-row">
+        <div class="field">
+          <label>Groq API Key</label>
+          <input type="password" id="apiKeyInput" placeholder="gsk_..." />
+        </div>
+        <button class="key-toggle" id="toggleKey">Show</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: Run -->
+  <div class="section">
+    <div class="section-title">Step 3 — Run the agent</div>
+    <div class="card">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <button class="btn btn-primary" id="runBtn" disabled>
+          🔍 Run Anomaly Detection
+        </button>
+        <button class="btn btn-outline" id="resetBtn">
+          ↺ Reset
+        </button>
+        <span id="fileLabel" style="color:var(--muted2);font-size:13px;">No file loaded</span>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap" style="display:none;">
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="progressBar"></div>
+        </div>
+        <div class="progress-log" id="progressLog"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results (hidden until run) -->
+  <div id="resultsSection" style="display:none;">
+
+    <!-- Stats -->
+    <div class="section">
+      <div class="section-title">Results</div>
+      <div class="stats-row">
+        <div class="stat-card info">
+          <div class="stat-value" id="statTotal">0</div>
+          <div class="stat-label">Total Rows</div>
+        </div>
+        <div class="stat-card danger">
+          <div class="stat-value" id="statAnomalies">0</div>
+          <div class="stat-label">Anomalies Found</div>
+        </div>
+        <div class="stat-card success">
+          <div class="stat-value" id="statClean">0</div>
+          <div class="stat-label">Clean Rows</div>
+        </div>
+        <div class="stat-card warning">
+          <div class="stat-value" id="statRate">0%</div>
+          <div class="stat-label">Anomaly Rate</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="card" style="padding-bottom:0;">
+      <div class="tabs">
+        <button class="tab active" data-tab="anomalies">⚠️ Anomalies</button>
+        <button class="tab" data-tab="preview">📋 Full Data Preview</button>
+        <button class="tab" data-tab="summary">🤖 AI Summary</button>
+        <button class="tab" data-tab="columns">📊 Column Analysis</button>
+      </div>
+
+      <!-- Tab: Anomalies -->
+      <div class="tab-panel active" id="tab-anomalies" style="padding:0 0 20px;">
+        <div id="anomalyTableWrap">
+          <div class="empty">
+            <div class="empty-icon">✅</div>
+            <h3>No anomalies detected</h3>
+            <p>All values are within the expected normal range.</p>
+          </div>
+        </div>
+        <div class="actions-row" id="anomalyActions" style="display:none;padding:0 4px;">
+          <button class="btn btn-outline" id="exportCsvBtn">⬇ Export Anomalies CSV</button>
+          <button class="btn btn-outline" id="exportJsonBtn">⬇ Export JSON</button>
+        </div>
+      </div>
+
+      <!-- Tab: Full Preview -->
+      <div class="tab-panel" id="tab-preview" style="padding:0 0 20px;">
+        <div id="previewTableWrap"></div>
+      </div>
+
+      <!-- Tab: AI Summary -->
+      <div class="tab-panel" id="tab-summary">
+        <div id="aiSummaryContent">
+          <div class="empty">
+            <div class="empty-icon">🤖</div>
+            <h3>No AI summary yet</h3>
+            <p>Add a Groq API key above and re-run the agent to get a plain-English business summary.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Column Analysis -->
+      <div class="tab-panel" id="tab-columns">
+        <div id="columnAnalysisWrap"></div>
+      </div>
+
+    </div>
+  </div>
+
+</main>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════
+let rawData   = [];   // all rows as objects
+let headers   = [];   // column names
+let fileName  = "";
+
+// ═══════════════════════════════════════════════════════════
+// UPLOAD
+// ═══════════════════════════════════════════════════════════
+const fileInput   = document.getElementById("fileInput");
+const uploadZone  = document.getElementById("uploadZone");
+const runBtn      = document.getElementById("runBtn");
+const fileLabel   = document.getElementById("fileLabel");
+
+uploadZone.addEventListener("dragover",  e => { e.preventDefault(); uploadZone.classList.add("drag-over"); });
+uploadZone.addEventListener("dragleave", ()  => uploadZone.classList.remove("drag-over"));
+uploadZone.addEventListener("drop", e => {
+  e.preventDefault();
+  uploadZone.classList.remove("drag-over");
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+
+fileInput.addEventListener("change", e => {
+  if (e.target.files[0]) handleFile(e.target.files[0]);
+});
+
+function handleFile(file) {
+  fileName = file.name;
+  const ext = file.name.split(".").pop().toLowerCase();
+  const reader = new FileReader();
+
+  reader.onload = e => {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const wb   = XLSX.read(data, { type: "array" });
+      const ws   = wb.Sheets[wb.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(ws, { defval: "" });
+
+      if (json.length === 0) { alert("File appears to be empty."); return; }
+
+      rawData = json;
+      headers = Object.keys(json[0]);
+
+      fileLabel.textContent = `✅ ${file.name}  (${json.length} rows, ${headers.length} columns)`;
+      fileLabel.style.color = "var(--success)";
+      runBtn.disabled = false;
+
+      uploadZone.style.borderColor = "var(--success)";
+      uploadZone.querySelector("h3").textContent = file.name;
+      uploadZone.querySelector("p").textContent  = `${json.length} rows · ${headers.length} columns loaded`;
+    } catch(err) {
+      alert("Could not read file. Make sure it's a valid .xlsx or .csv file.\n\n" + err.message);
+    }
+  };
+
+  reader.readAsArrayBuffer(file);
+}
+
+// ═══════════════════════════════════════════════════════════
+// API KEY TOGGLE
+// ═══════════════════════════════════════════════════════════
+document.getElementById("toggleKey").addEventListener("click", () => {
+  const inp = document.getElementById("apiKeyInput");
+  const btn = document.getElementById("toggleKey");
+  if (inp.type === "password") { inp.type = "text";     btn.textContent = "Hide"; }
+  else                         { inp.type = "password"; btn.textContent = "Show"; }
+});
+
+// ═══════════════════════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════════════════════
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    const target = tab.dataset.tab;
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+    tab.classList.add("active");
+    document.getElementById("tab-" + target).classList.add("active");
+  });
+});
+
+// ═══════════════════════════════════════════════════════════
+// PROGRESS LOGGER
+// ═══════════════════════════════════════════════════════════
+function setProgress(pct) {
+  document.getElementById("progressBar").style.width = pct + "%";
+}
+
+function log(msg, type = "info") {
+  const log = document.getElementById("progressLog");
+  const line = document.createElement("span");
+  line.className = "log-line " + type;
+  const ts = new Date().toLocaleTimeString();
+  line.textContent = `[${ts}] ${msg}`;
+  log.appendChild(line);
+  log.appendChild(document.createElement("br"));
+  log.scrollTop = log.scrollHeight;
+}
+
+// ═══════════════════════════════════════════════════════════
+// ANOMALY DETECTION — pure JS, no backend needed
+// ═══════════════════════════════════════════════════════════
+function mean(arr) {
+  return arr.reduce((a, b) => a + b, 0) / arr.length;
+}
+
+function stdDev(arr) {
+  const m = mean(arr);
+  return Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / arr.length);
+}
+
+function quantile(sorted, q) {
+  const pos = (sorted.length - 1) * q;
+  const lo  = Math.floor(pos);
+  const hi  = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
+function detectAnomalies(data, threshold, method) {
+  const numericCols = headers.filter(h => {
+    const vals = data.map(r => r[h]).filter(v => v !== "" && v !== null && v !== undefined);
+    return vals.length > 0 && vals.every(v => !isNaN(Number(v)));
+  });
+
+  log(`Found ${numericCols.length} numeric column(s): ${numericCols.join(", ")}`, "info");
+
+  // Clone data, add flag columns
+  const flagged = data.map(r => ({ ...r, _anomaly: false, _reasons: [] }));
+
+  for (const col of numericCols) {
+    const values = flagged
+      .map((r, i) => ({ v: Number(r[col]), i }))
+      .filter(x => !isNaN(x.v));
+
+    const nums  = values.map(x => x.v);
+    const m     = mean(nums);
+    const sd    = stdDev(nums);
+    const sorted = [...nums].sort((a, b) => a - b);
+    const Q1    = quantile(sorted, 0.25);
+    const Q3    = quantile(sorted, 0.75);
+    const IQR   = Q3 - Q1;
+    const lower = Q1 - 1.5 * IQR;
+    const upper = Q3 + 1.5 * IQR;
+
+    for (const { v, i } of values) {
+      let caught = false;
+
+      if (method === "zscore" || method === "both") {
+        const z = sd > 0 ? Math.abs((v - m) / sd) : 0;
+        if (z > threshold) { caught = true; }
+      }
+
+      if (method === "iqr" || method === "both") {
+        if (v < lower || v > upper) { caught = true; }
+      }
+
+      if (caught) {
+        const z = sd > 0 ? Math.abs((v - m) / sd).toFixed(2) : "N/A";
+        flagged[i]._anomaly = true;
+        flagged[i]._reasons.push(
+          `${col} = ${v.toLocaleString()} (expected ${lower.toFixed(1)}–${upper.toFixed(1)}, z=${z})`
+        );
+      }
+    }
+
+    const colAnomalies = flagged.filter(r => r._anomaly && r._reasons.some(x => x.startsWith(col)));
+    log(`  ${col}: mean=${m.toFixed(1)}, sd=${sd.toFixed(1)}, range=[${lower.toFixed(1)}, ${upper.toFixed(1)}]  → ${colAnomalies.length} flagged`, "info");
+  }
+
+  return flagged;
+}
+
+// ═══════════════════════════════════════════════════════════
+// RENDER ANOMALY TABLE
+// ═══════════════════════════════════════════════════════════
+function renderAnomalyTable(anomalies) {
+  const wrap  = document.getElementById("anomalyTableWrap");
+  const total = rawData.length;
+
+  if (anomalies.length === 0) {
+    wrap.innerHTML = `
+      <div class="empty">
+        <div class="empty-icon">✅</div>
+        <h3>No anomalies detected</h3>
+        <p>All ${total} rows are within the expected normal range.</p>
+      </div>`;
+    return;
+  }
+
+  document.getElementById("anomalyActions").style.display = "flex";
+
+  const displayCols = headers.slice(0, 8);
+
+  let html = `
+    <div class="preview-info">
+      ⚠️ <strong>${anomalies.length} anomalous row(s)</strong> detected out of ${total} total rows
+    </div>
+    <div class="table-wrap">
+    <table>
+    <thead><tr>
+      <th>#</th>
+      ${displayCols.map(h => `<th>${h}</th>`).join("")}
+      <th>Status</th>
+      <th>Reason</th>
+    </tr></thead>
+    <tbody>`;
+
+  anomalies.forEach((row, idx) => {
+    html += `<tr class="anomaly-row">
+      <td>${idx + 1}</td>
+      ${displayCols.map(h => `<td>${row[h] !== undefined ? row[h] : ""}</td>`).join("")}
+      <td><span class="badge badge-danger">⚠ Anomaly</span></td>
+      <td class="col-reason">${row._reasons.join(" · ")}</td>
+    </tr>`;
+  });
+
+  html += `</tbody></table></div>`;
+  wrap.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════
+// RENDER FULL PREVIEW TABLE
+// ═══════════════════════════════════════════════════════════
+function renderPreviewTable(flaggedData) {
+  const wrap = document.getElementById("previewTableWrap");
+  const show = flaggedData.slice(0, 100);
+  const displayCols = headers.slice(0, 8);
+
+  let html = `
+    <div class="preview-info">
+      Showing first ${Math.min(flaggedData.length, 100)} of ${flaggedData.length} rows.
+      <span style="color:var(--danger);margin-left:8px;">Red rows = anomalies</span>
+    </div>
+    <div class="table-wrap"><table>
+    <thead><tr>
+      <th>#</th>
+      ${displayCols.map(h => `<th>${h}</th>`).join("")}
+      <th>Status</th>
+    </tr></thead>
+    <tbody>`;
+
+  show.forEach((row, idx) => {
+    const cls = row._anomaly ? "anomaly-row" : "";
+    html += `<tr class="${cls}">
+      <td>${idx + 1}</td>
+      ${displayCols.map(h => `<td>${row[h] !== undefined ? row[h] : ""}</td>`).join("")}
+      <td>${row._anomaly
+        ? `<span class="badge badge-danger">⚠ Anomaly</span>`
+        : `<span class="badge badge-success">✓ OK</span>`}</td>
+    </tr>`;
+  });
+
+  html += `</tbody></table></div>`;
+  wrap.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════
+// RENDER COLUMN ANALYSIS
+// ═══════════════════════════════════════════════════════════
+function renderColumnAnalysis(flaggedData) {
+  const wrap = document.getElementById("columnAnalysisWrap");
+
+  const numericCols = headers.filter(h => {
+    const vals = rawData.map(r => r[h]).filter(v => v !== "" && !isNaN(Number(v)));
+    return vals.length > 0;
+  });
+
+  if (numericCols.length === 0) {
+    wrap.innerHTML = `<div class="empty"><div class="empty-icon">📊</div><h3>No numeric columns found</h3></div>`;
+    return;
+  }
+
+  let html = `<div class="table-wrap"><table>
+    <thead><tr>
+      <th>Column</th><th>Min</th><th>Max</th><th>Mean</th><th>Std Dev</th><th>Anomalies</th><th>Anomaly Rate</th>
+    </tr></thead>
+    <tbody>`;
+
+  for (const col of numericCols) {
+    const vals     = rawData.map(r => Number(r[col])).filter(v => !isNaN(v));
+    const colAnom  = flaggedData.filter(r => r._anomaly && r._reasons.some(x => x.startsWith(col)));
+    const rate     = ((colAnom.length / vals.length) * 100).toFixed(1);
+    const mn       = Math.min(...vals);
+    const mx       = Math.max(...vals);
+    const avg      = mean(vals).toFixed(2);
+    const sd       = stdDev(vals).toFixed(2);
+    const pct      = parseFloat(rate);
+    const color    = pct > 10 ? "var(--danger)" : pct > 5 ? "var(--warning)" : "var(--success)";
+
+    html += `<tr>
+      <td style="font-weight:600;color:var(--text);font-family:var(--font-mono)">${col}</td>
+      <td>${mn.toLocaleString()}</td>
+      <td>${mx.toLocaleString()}</td>
+      <td>${avg}</td>
+      <td>${sd}</td>
+      <td style="color:${colAnom.length > 0 ? 'var(--danger)' : 'var(--success)'}">
+        ${colAnom.length}
+      </td>
+      <td>
+        <div class="severity-bar">
+          <div class="sev-track">
+            <div class="sev-fill" style="width:${Math.min(pct*4,100)}%;background:${color}"></div>
+          </div>
+          <span style="color:${color};font-size:11px;min-width:36px">${rate}%</span>
+        </div>
+      </td>
+    </tr>`;
+  }
+
+  html += `</tbody></table></div>`;
+  wrap.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════
+// AI SUMMARY via Groq API
+// ═══════════════════════════════════════════════════════════
+async function fetchAISummary(anomalies, context) {
+  const apiKey = document.getElementById("apiKeyInput").value.trim();
+  const wrap   = document.getElementById("aiSummaryContent");
+
+  if (!apiKey) {
+    wrap.innerHTML = `
+      <div class="alert alert-warning">
+        ⚠️ No Groq API key provided. Add your key above and re-run to get an AI summary.
+        Get a free key at <strong>console.groq.com</strong>
+      </div>`;
+    return;
+  }
+
+  if (anomalies.length === 0) {
+    wrap.innerHTML = `<div class="summary-box loaded">✅ No anomalies detected — no summary needed.</div>`;
+    return;
+  }
+
+  wrap.innerHTML = `<div class="summary-box">
+    <div style="display:flex;align-items:center;gap:10px;color:var(--accent2)">
+      <div class="spinner"></div> Generating AI business summary via Groq...
+    </div>
+  </div>`;
+
+  const reasons = anomalies.map((r, i) => `- Row ${i + 1}: ${r._reasons.join(" | ")}`).join("\n");
+
+  const prompt = `You are a business data analyst. I've detected anomalies in a dataset.
+
+Dataset context: ${context || "Business operational data"}
+Anomalous rows found: ${anomalies.length} out of ${rawData.length} total rows.
+
+Details:
+${reasons}
+
+Write a concise business report with these three sections:
+
+1. SUMMARY (2-3 sentences): What do these anomalies mean in plain English?
+2. LIKELY CAUSES: What probably caused them? (data entry error, real event, seasonal spike, etc.)
+3. RECOMMENDED ACTION: What should the business team do right now?
+
+Keep it professional but jargon-free. Write as if briefing a manager.`;
+
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: "llama3-8b-8192",
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 700
+      })
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error?.message || "API error " + res.status);
+    }
+
+    const data = await res.json();
+    const text = data.choices[0].message.content;
+
+    wrap.innerHTML = `
+      <div style="margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+        <span style="font-size:12px;color:var(--success);font-weight:600;">✅ AI Summary Generated</span>
+        <span style="font-size:11px;color:var(--muted);">via Groq · llama3-8b-8192</span>
+      </div>
+      <div class="summary-box loaded">${text}</div>`;
+
+    log("AI summary generated successfully", "success");
+
+  } catch (err) {
+    wrap.innerHTML = `
+      <div class="alert alert-warning">
+        ❌ AI summary failed: ${err.message}<br/>
+        Check your Groq API key and try again.
+      </div>`;
+    log("AI summary error: " + err.message, "error");
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// MAIN RUN
+// ═══════════════════════════════════════════════════════════
+document.getElementById("runBtn").addEventListener("click", async () => {
+  if (rawData.length === 0) return;
+
+  const threshold = parseFloat(document.getElementById("thresholdSelect").value);
+  const method    = document.getElementById("methodSelect").value;
+  const context   = document.getElementById("contextInput").value.trim();
+
+  // Show progress
+  document.getElementById("progressWrap").style.display = "block";
+  document.getElementById("progressLog").innerHTML = "";
+  document.getElementById("resultsSection").style.display = "none";
+  runBtn.disabled = true;
+  runBtn.innerHTML = `<div class="spinner"></div> Running...`;
+
+  await sleep(50);
+  setProgress(10);
+  log(`Starting analysis on "${fileName}"`, "info");
+  log(`Settings: threshold=${threshold}, method=${method}`, "info");
+  log(`Rows: ${rawData.length}, Columns: ${headers.length}`, "info");
+
+  await sleep(200);
+  setProgress(30);
+  log("Running anomaly detection...", "info");
+
+  await sleep(100);
+  const flaggedData = detectAnomalies(rawData, threshold, method);
+  const anomalies   = flaggedData.filter(r => r._anomaly);
+
+  setProgress(60);
+  log(`Detection complete. ${anomalies.length} anomaly(s) found.`, anomalies.length > 0 ? "warn" : "success");
+
+  // Update stats
+  const total = rawData.length;
+  document.getElementById("statTotal").textContent     = total.toLocaleString();
+  document.getElementById("statAnomalies").textContent = anomalies.length.toLocaleString();
+  document.getElementById("statClean").textContent     = (total - anomalies.length).toLocaleString();
+  document.getElementById("statRate").textContent      = ((anomalies.length / total) * 100).toFixed(1) + "%";
+
+  await sleep(100);
+  setProgress(75);
+  log("Rendering results...", "info");
+
+  renderAnomalyTable(anomalies);
+  renderPreviewTable(flaggedData);
+  renderColumnAnalysis(flaggedData);
+
+  // Store for export
+  window._anomalies   = anomalies;
+  window._flaggedData = flaggedData;
+
+  setProgress(85);
+  log("Fetching AI business summary...", "info");
+
+  await fetchAISummary(anomalies, context);
+
+  setProgress(100);
+  log("✅ Analysis complete!", "success");
+
+  document.getElementById("resultsSection").style.display = "block";
+  document.getElementById("resultsSection").scrollIntoView({ behavior: "smooth", block: "start" });
+
+  runBtn.disabled = false;
+  runBtn.innerHTML = "🔍 Run Again";
+});
+
+// ═══════════════════════════════════════════════════════════
+// EXPORT
+// ═══════════════════════════════════════════════════════════
+document.getElementById("exportCsvBtn").addEventListener("click", () => {
+  if (!window._anomalies) return;
+  const rows  = window._anomalies.map(r => {
+    const obj = {};
+    headers.forEach(h => obj[h] = r[h]);
+    obj["anomaly_reason"] = r._reasons.join(" | ");
+    return obj;
+  });
+  const ws  = XLSX.utils.json_to_sheet(rows);
+  const wb  = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Anomalies");
+  XLSX.writeFile(wb, "anomalies_export.xlsx");
+});
+
+document.getElementById("exportJsonBtn").addEventListener("click", () => {
+  if (!window._anomalies) return;
+  const rows = window._anomalies.map(r => {
+    const obj = {};
+    headers.forEach(h => obj[h] = r[h]);
+    obj["anomaly_reason"] = r._reasons.join(" | ");
+    return obj;
+  });
+  const blob = new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" });
+  const a    = document.createElement("a");
+  a.href     = URL.createObjectURL(blob);
+  a.download = "anomalies_export.json";
+  a.click();
+});
+
+// ═══════════════════════════════════════════════════════════
+// RESET
+// ═══════════════════════════════════════════════════════════
+document.getElementById("resetBtn").addEventListener("click", () => {
+  rawData   = [];
+  headers   = [];
+  fileName  = "";
+  runBtn.disabled = true;
+  runBtn.innerHTML = "🔍 Run Anomaly Detection";
+  fileLabel.textContent = "No file loaded";
+  fileLabel.style.color = "";
+  fileInput.value = "";
+  uploadZone.style.borderColor = "";
+  uploadZone.querySelector("h3").textContent = "Drop your file here or click to browse";
+  uploadZone.querySelector("p").textContent  = "The agent will read your data and scan every numeric column for anomalies";
+  document.getElementById("progressWrap").style.display = "none";
+  document.getElementById("resultsSection").style.display = "none";
+  document.getElementById("progressLog").innerHTML = "";
+  setProgress(0);
+});
+
+// ═══════════════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════════════
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>

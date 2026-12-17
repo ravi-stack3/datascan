@@ -1,0 +1,26 @@
+# System files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor folders
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+
+# Environment / secrets (never commit these)
+.env
+.env.local
+.env.production
+
+# Node (if you ever add a build step)
+node_modules/
+package-lock.json
+
+# Temp files
+*.tmp
+*.bak
